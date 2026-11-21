@@ -14,7 +14,13 @@ on:
 jobs:
   enviar-boletin:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Subido de 15 a 25 (2026-11-21): varios runs programados venian
+    # colgandose justo en el paso de generar el boletin y siendo cancelados
+    # al minuto 15 sin llegar a enviar nada -- causa raiz: dias lentos del
+    # Banco Mundial/countryeconomy.com combinados con reintentos agresivos
+    # (ya recortados, ver fetch_growth.py/fetch_demographics.py). Este
+    # margen extra es la red de seguridad, no el fix principal.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4

@@ -113,8 +113,7 @@ def fetch_boj():
     return {"pais": "Japón", "banco": "BOJ", "tasa": val, "tasa_label": f"{val:.2f}%", "fecha": iso_date}
 
 
-def _countryeconomy_rate(slug):
-    html = _fetch_text(COUNTRYECONOMY_URL)
+def _countryeconomy_rate(html, slug):
     pattern = re.compile(
         r'href="/key-rates/' + re.escape(slug) + r'"[^>]*>.*?</a></td>'
         r'<td class="fecha" data-value="([^"]+)">[^<]+</td>'
@@ -128,54 +127,72 @@ def _countryeconomy_rate(slug):
     return float(valor_str), fecha
 
 
-def fetch_china():
-    val, fecha = _countryeconomy_rate("china")
+def fetch_china(html):
+    val, fecha = _countryeconomy_rate(html, "china")
     if val is None:
         return {"pais": "China", "banco": "PBOC", "tasa": None, "tasa_label": None, "fecha": None}
     return {"pais": "China", "banco": "PBOC", "tasa": val, "tasa_label": f"{val:.2f}%", "fecha": fecha}
 
 
-def fetch_colombia():
-    val, fecha = _countryeconomy_rate("colombia")
+def fetch_colombia(html):
+    val, fecha = _countryeconomy_rate(html, "colombia")
     if val is None:
         return {"pais": "Colombia", "banco": "BanRep", "tasa": None, "tasa_label": None, "fecha": None}
     return {"pais": "Colombia", "banco": "BanRep", "tasa": val, "tasa_label": f"{val:.2f}%", "fecha": fecha}
 
 
-def _simple_rate(pais, slug, banco):
-    val, fecha = _countryeconomy_rate(slug)
+def _simple_rate(html, pais, slug, banco):
+    val, fecha = _countryeconomy_rate(html, slug)
     if val is None:
         return {"pais": pais, "banco": banco, "tasa": None, "tasa_label": None, "fecha": None}
     return {"pais": pais, "banco": banco, "tasa": val, "tasa_label": f"{val:.2f}%", "fecha": fecha}
 
 
-def fetch_india():
-    return _simple_rate("India", "india", "RBI")
+def fetch_india(html):
+    return _simple_rate(html, "India", "india", "RBI")
 
 
-def fetch_south_korea():
-    return _simple_rate("Corea del Sur", "south-korea", "BOK")
+def fetch_south_korea(html):
+    return _simple_rate(html, "Corea del Sur", "south-korea", "BOK")
 
 
-def fetch_uk():
-    return _simple_rate("Inglaterra", "uk", "BOE")
+def fetch_uk(html):
+    return _simple_rate(html, "Inglaterra", "uk", "BOE")
 
 
-def fetch_vietnam():
-    return _simple_rate("Vietnam", "vietnam", "SBV")
+def fetch_vietnam(html):
+    return _simple_rate(html, "Vietnam", "vietnam", "SBV")
 
 
-def fetch_bangladesh():
-    return _simple_rate("Bangladesh", "bangladesh", "BB")
+def fetch_bangladesh(html):
+    return _simple_rate(html, "Bangladesh", "bangladesh", "BB")
 
 
 def fetch_policy_rates():
-    fetchers = [fetch_ecb, fetch_fed, fetch_china, fetch_boj, fetch_colombia,
-                fetch_india, fetch_south_korea, fetch_uk, fetch_vietnam, fetch_bangladesh]
+    # countryeconomy.com/key-rates holds every country's row on one page --
+    # fetched ONCE and reused (previously each of the 7 countries below
+    # re-fetched the identical page, 7x the necessary load on that site;
+    # found 2026-11-21 while investigating why scheduled runs kept hanging
+    # past the job's 15-minute timeout -- heavy repeated hits to
+    # countryeconomy.com across this pipeline is a known cause of it
+    # throttling responses, see fetch_countryeconomy.py's docstring).
+    try:
+        key_rates_html = _fetch_text(COUNTRYECONOMY_URL)
+    except Exception:
+        key_rates_html = ""
+
+    fetchers = [fetch_ecb, fetch_fed, fetch_boj]
+    html_fetchers = [fetch_china, fetch_colombia, fetch_india,
+                      fetch_south_korea, fetch_uk, fetch_vietnam, fetch_bangladesh]
     out = []
     for fn in fetchers:
         try:
             out.append(fn())
+        except Exception:
+            out.append({"pais": "?", "banco": fn.__name__, "tasa": None, "tasa_label": None, "fecha": None})
+    for fn in html_fetchers:
+        try:
+            out.append(fn(key_rates_html))
         except Exception:
             out.append({"pais": "?", "banco": fn.__name__, "tasa": None, "tasa_label": None, "fecha": None})
     return out

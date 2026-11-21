@@ -49,7 +49,14 @@ PAISES = [
 ]
 
 
-def _fetch_json(url, timeout=25, retries=3):
+def _fetch_json(url, timeout=12, retries=2):
+    # Shorter timeout/fewer retries than before (was 25s x3) -- this function
+    # runs 13 times per pipeline run (once per region) and a slow World Bank
+    # API day was found (2026-11-21) to compound into a hang past the GitHub
+    # Actions job's 15-minute timeout, silently killing scheduled sends
+    # before anything was ever written or sent. Worst case per call drops
+    # from ~79.5s to ~25.5s; a failed fetch still just leaves that region's
+    # figures as "-" (handled by the caller), so failing faster costs nothing.
     last_err = None
     for attempt in range(retries):
         try:

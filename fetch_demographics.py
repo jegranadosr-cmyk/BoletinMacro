@@ -79,7 +79,15 @@ AREA_OVERRIDE_KM2 = {
 }
 
 
-def _latest(country, indicator, timeout=25, retries=3):
+def _latest(country, indicator, timeout=12, retries=2):
+    # Shorter timeout/fewer retries than before (was 25s x3) -- this function
+    # runs 23 countries x 6 indicators = 138 times per pipeline run, so a
+    # slow (not even fully down) World Bank API day compounds fast: found
+    # 2026-11-21 that this was hanging several scheduled runs past the
+    # GitHub Actions job's 15-minute timeout, silently killing the send
+    # before anything was ever written. Worst case per call drops from
+    # ~79.5s to ~25.5s; a failed call still just leaves that field as "-"
+    # (handled by the caller's try/except), so failing faster costs nothing.
     url = BASE.format(country=country, indicator=indicator)
     last_err = None
     for attempt in range(retries):
