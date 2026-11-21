@@ -1,13 +1,14 @@
 name: Boletin Macro Unvesting diario
 
 on:
-  # Envio automatico diario reactivado (pedido explicito del usuario
-  # 2026-11-02). Minuto 7 en vez de en punto -- GitHub documenta que los
-  # cron en punto (minuto 0) sufren mas congestion/retraso en todo el
-  # mundo; ya se confirmo este problema una vez en este mismo repo
-  # (iteracion 2026-10-30) y se resolvio moviendo el minuto.
+  # Envio automatico diario a las 8am Bogota (pedido explicito del usuario
+  # 2026-11-21, antes eran las 7am). Minuto 7 en vez de en punto -- GitHub
+  # documenta que los cron en punto (minuto 0) sufren mas congestion/retraso
+  # en todo el mundo; ya se confirmo este problema una vez en este mismo
+  # repo (iteracion 2026-10-30) y se resolvio moviendo el minuto. Bogota es
+  # UTC-5 todo el año (sin horario de verano), asi que 8am Bogota = 13:00 UTC.
   schedule:
-    - cron: "7 12 * * *"
+    - cron: "7 13 * * *"
   workflow_dispatch: {}
 
 jobs:
