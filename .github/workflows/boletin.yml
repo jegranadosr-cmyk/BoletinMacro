@@ -9,7 +9,24 @@ on:
   # UTC-5 todo el año (sin horario de verano), asi que 8am Bogota = 13:00 UTC.
   schedule:
     - cron: "7 13 * * *"
-  workflow_dispatch: {}
+    # Respaldos: solo envian si hoy (fecha de Bogota) aun no hubo un envio exitoso.
+    - cron: "37 14 * * *"
+    - cron: "37 16 * * *"
+  workflow_dispatch:
+    inputs:
+      programado:
+        description: "Envio programado (se salta si ya hubo un envio exitoso hoy)"
+        type: boolean
+        default: false
+
+# Dos intentos a la vez hacen fila; el segundo ve el exito del primero y se salta.
+concurrency:
+  group: boletin-diario
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
 
 jobs:
   enviar-boletin:
@@ -22,28 +39,57 @@ jobs:
     # margen extra es la red de seguridad, no el fix principal.
     timeout-minutes: 25
     steps:
+      - name: Verificar si ya se envio hoy
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Manual runs always send; automatic ones (cron, or a
+          # dispatch with programado=true) only if nothing succeeded today
+          # (Bogota date).
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.programado }}" != "true" ]; then
+            echo "enviar=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          hoy=$(TZ=America/Bogota date +%F)
+          n=$(gh run list -R "${{ github.repository }}" -w boletin.yml --status success -L 30 \
+                --json databaseId,createdAt \
+                -q "[.[] | select(.databaseId != ${{ github.run_id }})
+                         | select((.createdAt | fromdateiso8601 - 18000 | strftime(\"%Y-%m-%d\")) == \"$hoy\")] | length") \
+            || n=0  # if the check itself fails, send rather than risk a missed day
+          echo "Envios exitosos hoy ($hoy): $n"
+          if [ "$n" -gt 0 ]; then
+            echo "enviar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enviar=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.guard.outputs.enviar == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: steps.guard.outputs.enviar == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Instalar dependencias
+        if: steps.guard.outputs.enviar == 'true'
         run: pip install -r requirements.txt
 
       - name: Instalar Chromium (Playwright)
+        if: steps.guard.outputs.enviar == 'true'
         run: playwright install --with-deps chromium
 
       - name: Generar y enviar boletin
+        if: steps.guard.outputs.enviar == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python main.py
 
       - name: Subir imagenes generadas (debug)
-        if: always()
+        if: always() && steps.guard.outputs.enviar == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: boletin-macro-${{ github.run_id }}

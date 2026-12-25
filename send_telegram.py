@@ -1,7 +1,27 @@
 import os
 import sys
 import json
+import time
+import urllib.error
 import urllib.request
+
+
+def _enviar(req, intentos=4):
+    """Hace el POST a Telegram reintentando cortes de red, 429 y 5xx."""
+    for i in range(1, intentos + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            if i == intentos or (e.code != 429 and e.code < 500):
+                raise
+            espera = int(e.headers.get("Retry-After") or 0) or 10 * i
+        except OSError as e:  # URLError, timeouts, conexion cortada
+            if i == intentos:
+                raise
+            print(f"Telegram, intento {i}: {type(e).__name__}", file=sys.stderr)
+            espera = 10 * i
+        time.sleep(min(espera, 60))
 
 
 def send_photo(token, chat_id, image_path, caption=None):
@@ -31,9 +51,7 @@ def send_photo(token, chat_id, image_path, caption=None):
     req = urllib.request.Request(url, data=bytes(body), method="POST")
     req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
 
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        result = json.loads(resp.read())
-    return result
+    return _enviar(req)
 
 
 def send_document(token, chat_id, file_path, caption=None):
@@ -63,9 +81,7 @@ def send_document(token, chat_id, file_path, caption=None):
     req = urllib.request.Request(url, data=bytes(body), method="POST")
     req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
 
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        result = json.loads(resp.read())
-    return result
+    return _enviar(req)
 
 
 def send_bulletin(token, chat_id, image_paths, caption=None):
@@ -115,9 +131,7 @@ def send_media_group(token, chat_id, image_paths, caption=None):
     req = urllib.request.Request(url, data=bytes(body), method="POST")
     req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
 
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        result = json.loads(resp.read())
-    return result
+    return _enviar(req)
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+import red  # noqa: F401  (primero: limita las esperas de red de todos los fetch)
 import datetime
 import json
 import os
