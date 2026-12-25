@@ -1,17 +1,14 @@
 name: Boletin Macro Unvesting diario
 
 on:
-  # Envio automatico diario a las 8am Bogota (pedido explicito del usuario
-  # 2026-11-21, antes eran las 7am). Minuto 7 en vez de en punto -- GitHub
-  # documenta que los cron en punto (minuto 0) sufren mas congestion/retraso
-  # en todo el mundo; ya se confirmo este problema una vez en este mismo
-  # repo (iteracion 2026-10-30) y se resolvio moviendo el minuto. Bogota es
-  # UTC-5 todo el año (sin horario de verano), asi que 8am Bogota = 13:00 UTC.
+  # Hora pedida por el usuario (2026-12-25): 12:00 del mediodia de Bogota.
+  # Disparo principal: tarea de Windows "Boletines Mediodia" en su PC, con
+  # programado=true. Los cron de GitHub suelen atrasarse horas: son respaldo
+  # y van despues del mediodia (12:17, 13:17 y 14:17) para no adelantarse.
   schedule:
-    - cron: "7 13 * * *"
-    # Respaldos: solo envian si hoy (fecha de Bogota) aun no hubo un envio exitoso.
-    - cron: "37 14 * * *"
-    - cron: "37 16 * * *"
+    - cron: "17 17 * * *"
+    - cron: "17 18 * * *"
+    - cron: "17 19 * * *"
   workflow_dispatch:
     inputs:
       programado:
@@ -46,15 +43,18 @@ jobs:
         run: |
           # Manual runs always send; automatic ones (cron, or a
           # dispatch with programado=true) only if nothing succeeded today
-          # (Bogota date).
+          # (ver "dia" abajo).
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.programado }}" != "true" ]; then
             echo "enviar=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          hoy=$(TZ=America/Bogota date +%F)
+          # El "dia" va de 11:45 a 11:45 de Bogota (UTC-5): un cron atrasado
+          # hasta la madrugada cuenta para el dia anterior y no bloquea el
+          # envio del mediodia siguiente. 60300 s = 5 h + 11 h 45 min.
+          hoy=$(date -u -d "@$(( $(date +%s) - 60300 ))" +%F)
           n=$(gh run list -R "${{ github.repository }}" -w boletin.yml --status success -L 30 \
                 --json databaseId,createdAt \
                 -q "[.[] | select(.databaseId != ${{ github.run_id }})
-                         | select((.createdAt | fromdateiso8601 - 18000 | strftime(\"%Y-%m-%d\")) == \"$hoy\")] | length") \
+                         | select((.createdAt | fromdateiso8601 - 60300 | strftime(\"%Y-%m-%d\")) == \"$hoy\")] | length") \
             || n=0  # if the check itself fails, send rather than risk a missed day
           echo "Envios exitosos hoy ($hoy): $n"
           if [ "$n" -gt 0 ]; then
